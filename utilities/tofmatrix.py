@@ -18,6 +18,7 @@ from ..main import (
 
 LOG = logging.getLogger("touchline")
 
+
 def print_grid(grid, detector):
     oriented = orient_grid(grid, detector.rotation)
     width = max(5, len(str(detector.config.max_distance_mm)) + 1)
@@ -28,26 +29,40 @@ def print_grid(grid, detector):
             if (y, x) in detector.dead_zones:
                 cell = "X"
             else:
-                value = occupancy_distance(distance, valid, detector.config.max_distance_mm)
+                value = occupancy_distance(
+                    distance, valid, detector.config.max_distance_mm
+                )
                 cell = f"{value}{'*' if not valid or distance <= 0 else ''}"
             cells.append(f"{cell:>{width}}")
         print(f"{y:>2}  " + " ".join(cells))
-    print("X=dead zone, *=assumed distance for invalid or non-positive reading; values in mm")
-    print("All-invalid frames are assumed clear for occupancy; calibration uses valid readings only.")
+    print(
+        "X=dead zone, *=assumed distance for invalid or non-positive reading; values in mm"
+    )
+    print(
+        "All-invalid frames are assumed clear for occupancy; calibration uses valid readings only."
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sensor-only", action="store_true",
-                        help="print sensor readings without using the LED matrix")
-    parser.add_argument("--timeout", type=float, default=5.0,
-                        help="maximum seconds to wait for a sensor frame")
+    parser.add_argument(
+        "--sensor-only",
+        action="store_true",
+        help="print sensor readings without using the LED matrix",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=5.0,
+        help="maximum seconds to wait for a sensor frame",
+    )
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
 
-    logging.basicConfig(level=logging.INFO,
-                        format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
     detector = config.create_detector()
     sensor = i2c = None
     try:

@@ -28,10 +28,16 @@ def parse_args():
     args.next_pin = config.NEXT_PIN
     args.ok_pin = config.OK_PIN
     pins = (args.next_pin, args.ok_pin)
-    if (any(type(pin) is not int or pin < 0 or pin > 27 or pin in (2, 3) for pin in pins)
-            or len(set(pins)) != 2):
-        parser.error("config.py must define two distinct BCM pins in 0..27, "
-                     "excluding I2C pins 2 and 3")
+    if (
+        any(
+            type(pin) is not int or pin < 0 or pin > 27 or pin in (2, 3) for pin in pins
+        )
+        or len(set(pins)) != 2
+    ):
+        parser.error(
+            "config.py must define two distinct BCM pins in 0..27, "
+            "excluding I2C pins 2 and 3"
+        )
     try:
         config.create_detector()
     except ValueError as exc:
@@ -54,7 +60,9 @@ def make_sensor(hz):
                 f"Sensor firmware not found at {path}; reinstall circuitpython-vl53lxcx==0.0.5"
             ) from exc
         if size != required_size:
-            raise ValueError(f"Sensor firmware has incorrect size: {path} ({size} bytes)")
+            raise ValueError(
+                f"Sensor firmware has incorrect size: {path} ({size} bytes)"
+            )
         return str(path)
 
     LOG.info("Sensor init: opening I2C; target=0x29 resolution=8x8 frequency=%s Hz", hz)
@@ -73,7 +81,9 @@ def make_sensor(hz):
         sensor.init()
         sensor.resolution = vl53lxcx.RESOLUTION_8X8
         sensor.ranging_freq = hz
-        if not sensor.start_ranging({vl53lxcx.DATA_DISTANCE_MM, vl53lxcx.DATA_TARGET_STATUS}):
+        if not sensor.start_ranging(
+            {vl53lxcx.DATA_DISTANCE_MM, vl53lxcx.DATA_TARGET_STATUS}
+        ):
             raise OSError("Sensor did not start ranging with the requested data")
         LOG.info("Sensor init: ranging started; awaiting frames")
     except (OSError, RuntimeError, ValueError, IndexError, struct.error):
@@ -103,7 +113,9 @@ def check_sensor_ready(sensor):
         try:
             return sensor.check_data_ready()
         except OSError as exc:
-            LOG.warning("Sensor data-ready check failed: %s; retrying (%d/2)", exc, attempt)
+            LOG.warning(
+                "Sensor data-ready check failed: %s; retrying (%d/2)", exc, attempt
+            )
             time.sleep(0.05)
     return sensor.check_data_ready()
 
@@ -124,24 +136,37 @@ def _frame_values(values):
 
 def read_grid(sensor):
     from vl53lxcx import STATUS_VALID
+
     data = sensor.get_ranging_data()
     distances = getattr(data, "distance_mm", None)
     statuses = getattr(data, "target_status", None)
     if distances is None or statuses is None:
-        LOG.warning("Bad sensor frame: missing data distances=%s target_status=%s",
-                    _frame_values(distances), _frame_values(statuses))
+        LOG.warning(
+            "Bad sensor frame: missing data distances=%s target_status=%s",
+            _frame_values(distances),
+            _frame_values(statuses),
+        )
         raise ValueError("Sensor frame missing distance or target status data")
     if len(distances) != 64 or len(statuses) != 64:
-        LOG.warning("Bad sensor frame: incorrect lengths distances=%d target_status=%d "
-                    "distance_mm=%s target_status_values=%s (values capped at 256)",
-                    len(distances), len(statuses), _frame_values(distances), _frame_values(statuses))
+        LOG.warning(
+            "Bad sensor frame: incorrect lengths distances=%d target_status=%d "
+            "distance_mm=%s target_status_values=%s (values capped at 256)",
+            len(distances),
+            len(statuses),
+            _frame_values(distances),
+            _frame_values(statuses),
+        )
         raise ValueError("Sensor frame must contain 64 distances and target statuses")
-    LOG.debug("Sensor frame status_counts=%s positive_distances=%d",
-              dict(sorted(Counter(statuses).items())),
-              sum(value > 0 for value in distances))
-    rows = [[(distances[y * 8 + x], statuses[y * 8 + x] == STATUS_VALID)
-             for x in range(8)] for y in range(8)]
-    return SensorGrid(rows, [list(statuses[y * 8:y * 8 + 8]) for y in range(8)])
+    LOG.debug(
+        "Sensor frame status_counts=%s positive_distances=%d",
+        dict(sorted(Counter(statuses).items())),
+        sum(value > 0 for value in distances),
+    )
+    rows = [
+        [(distances[y * 8 + x], statuses[y * 8 + x] == STATUS_VALID) for x in range(8)]
+        for y in range(8)
+    ]
+    return SensorGrid(rows, [list(statuses[y * 8 : y * 8 + 8]) for y in range(8)])
 
 
 def log_bad_frame(grid, detector, context):
@@ -153,12 +178,18 @@ def log_bad_frame(grid, detector, context):
     statuses = getattr(grid, "statuses", None)
     if statuses is not None:
         statuses = orient_grid(statuses, detector.rotation)
-    LOG.warning("Sensor frame with no valid active zones (%s): active_valid=%d rotation=%d "
-                "assumed_distance_mm=%d dead_zones=%s distance_mm=%s valid=%s target_status=%s",
-                context, count, detector.rotation, detector.config.max_distance_mm,
-                sorted(detector.dead_zones),
-                [[distance for distance, _ in row] for row in oriented],
-                [[valid for _, valid in row] for row in oriented], statuses)
+    LOG.warning(
+        "Sensor frame with no valid active zones (%s): active_valid=%d rotation=%d "
+        "assumed_distance_mm=%d dead_zones=%s distance_mm=%s valid=%s target_status=%s",
+        context,
+        count,
+        detector.rotation,
+        detector.config.max_distance_mm,
+        sorted(detector.dead_zones),
+        [[distance for distance, _ in row] for row in oriented],
+        [[valid for _, valid in row] for row in oriented],
+        statuses,
+    )
 
 
 class ButtonInput:
@@ -181,23 +212,32 @@ class ButtonInput:
             if pressed != self.raw[name]:
                 self.raw[name] = pressed
                 self.changed_at[name] = now
-            if (pressed != self.stable[name]
-                    and now - self.changed_at[name] >= self.debounce):
+            if (
+                pressed != self.stable[name]
+                and now - self.changed_at[name] >= self.debounce
+            ):
                 self.stable[name] = pressed
                 if pressed:
                     LOG.info("Button pressed: %s", name.upper())
                     self.pressed_at[name] = now
                 else:
                     if not self.held[name]:
-                        if self.changed_at[name] - self.pressed_at[name] >= self.hold[name]:
+                        if (
+                            self.changed_at[name] - self.pressed_at[name]
+                            >= self.hold[name]
+                        ):
                             LOG.info("Button held: %s", name.upper())
                             events.append("prev" if name == "next" else "hold")
                         else:
                             events.append(name)
                     self.pressed_at[name] = None
                     self.held[name] = False
-            if (pressed and self.stable[name] and not self.held[name]
-                    and now - self.pressed_at[name] >= self.hold[name]):
+            if (
+                pressed
+                and self.stable[name]
+                and not self.held[name]
+                and now - self.pressed_at[name] >= self.hold[name]
+            ):
                 self.held[name] = True
                 LOG.info("Button held: %s", name.upper())
                 events.append("prev" if name == "next" else "hold")
@@ -257,9 +297,13 @@ def run(args):
     session = WorkoutSession()
     settings = config.load_settings(args.settings_file, Settings())
     detector = config.create_detector()
-    LOG.info("Sensor config: %s rotation=%s dead_zones=%s hz=%s",
-             detector.config, detector.rotation, sorted(detector.dead_zones),
-             config.RANGING_HZ)
+    LOG.info(
+        "Sensor config: %s rotation=%s dead_zones=%s hz=%s",
+        detector.config,
+        detector.rotation,
+        sorted(detector.dead_zones),
+        config.RANGING_HZ,
+    )
     navigation = Navigation()
     matrix = create_matrix()
     matrix.brightness = settings.brightness
@@ -287,8 +331,11 @@ def run(args):
                     previous_screen = navigation.screen
                     previous_settings = settings
                     settings = navigation.button(
-                        event, session, settings,
-                        lambda value: save_settings(args.settings_file, value))
+                        event,
+                        session,
+                        settings,
+                        lambda value: save_settings(args.settings_file, value),
+                    )
                     if navigation.error:
                         LOG.error("Settings not changed: %s", navigation.error)
                     if settings != previous_settings:
@@ -311,7 +358,10 @@ def run(args):
                     last_frame_at = None
                     LOG.info("Sensor initialized; waiting for frames")
                 except (OSError, RuntimeError, ValueError, IndexError, struct.error):
-                    LOG.exception("Sensor connection failed during %s; retrying in 2 seconds", stage)
+                    LOG.exception(
+                        "Sensor connection failed during %s; retrying in 2 seconds",
+                        stage,
+                    )
                     retry_at = time.monotonic() + 2
                 now = time.monotonic()
 
@@ -325,28 +375,43 @@ def run(args):
                         ready_frames += 1
                         grid = read_grid(sensor)
                         last_frame_at = now
-                        readings = active_readings(orient_grid(grid, detector.rotation),
-                                                   detector.dead_zones)
+                        readings = active_readings(
+                            orient_grid(grid, detector.rotation), detector.dead_zones
+                        )
                         valid_count = len(readings)
                         usable_frames += 1
                         if not valid_count:
-                            log_bad_frame(grid, detector, f"workout frame {ready_frames}")
-                        LOG.debug("Sensor frame active_valid=%d/%d near=%d",
-                                  valid_count, 64 - len(detector.dead_zones),
-                                  sum(value <= detector.config.enter_mm for value in readings))
+                            log_bad_frame(
+                                grid, detector, f"workout frame {ready_frames}"
+                            )
+                        LOG.debug(
+                            "Sensor frame active_valid=%d/%d near=%d",
+                            valid_count,
+                            64 - len(detector.dead_zones),
+                            sum(
+                                value <= detector.config.enter_mm for value in readings
+                            ),
+                        )
                         previous_occupancy = detector.occupied
                         event = detector.update(grid, now)
                         if event:
                             session.sensor_event(event, now)
                             if session.phase in (Phase.BREAK, Phase.COMPLETE):
                                 menu = None
-                    if (detector.check_timeout(now)
-                            and now - connected_at >= detector.config.frame_timeout):
-                        LOG.error("Sensor timeout: ready_frames=%d usable_frames=%d "
-                                  "last_frame_age=%s timeout=%.2fs; reconnecting",
-                                  ready_frames, usable_frames,
-                                  "never" if last_frame_at is None else f"{now - last_frame_at:.2f}s",
-                                  detector.config.frame_timeout)
+                    if (
+                        detector.check_timeout(now)
+                        and now - connected_at >= detector.config.frame_timeout
+                    ):
+                        LOG.error(
+                            "Sensor timeout: ready_frames=%d usable_frames=%d "
+                            "last_frame_age=%s timeout=%.2fs; reconnecting",
+                            ready_frames,
+                            usable_frames,
+                            "never"
+                            if last_frame_at is None
+                            else f"{now - last_frame_at:.2f}s",
+                            detector.config.frame_timeout,
+                        )
                         close_sensor(sensor, i2c)
                         sensor = None
                         i2c = None
@@ -354,22 +419,41 @@ def run(args):
                         retry_at = now + 2
                 except (OSError, RuntimeError, ValueError, IndexError, struct.error):
                     now = time.monotonic()
-                    LOG.exception("Sensor failure during %s after %.2fs: ready_frames=%d "
-                                  "usable_frames=%d; reconnecting",
-                                  stage, now - connected_at, ready_frames, usable_frames)
+                    LOG.exception(
+                        "Sensor failure during %s after %.2fs: ready_frames=%d "
+                        "usable_frames=%d; reconnecting",
+                        stage,
+                        now - connected_at,
+                        ready_frames,
+                        usable_frames,
+                    )
                     close_sensor(sensor, i2c)
                     sensor = None
                     i2c = None
                     detector.invalidate()
                     retry_at = now + 2
                 if now - previous_report >= 30:
-                    LOG.info("Sensor status: connected=%s ready_frames=%d usable_frames=%d "
-                             "fault=%s occupied=%s", sensor is not None, ready_frames,
-                             usable_frames, detector.fault, detector.occupied)
+                    LOG.info(
+                        "Sensor status: connected=%s ready_frames=%d usable_frames=%d "
+                        "fault=%s occupied=%s",
+                        sensor is not None,
+                        ready_frames,
+                        usable_frames,
+                        detector.fault,
+                        detector.occupied,
+                    )
                     previous_report = now
             if now - last_draw >= 0.1:
-                canvas.SetImage(render_frame(session, detector, now, menu,
-                                             navigation=navigation, settings=settings))
+                canvas.SetImage(
+                    render_frame(
+                        session,
+                        detector,
+                        now,
+                        menu,
+                        navigation=navigation,
+                        settings=settings,
+                    )
+                )
                 canvas = matrix.SwapOnVSync(canvas)
                 last_draw = now
             time.sleep(0.02)
@@ -385,8 +469,11 @@ def main():
     handlers = [logging.StreamHandler()]
     if args.log_file:
         handlers.append(logging.FileHandler(args.log_file))
-    logging.basicConfig(level=getattr(logging, args.log_level),
-                        format="%(asctime)s %(levelname)s %(message)s", handlers=handlers)
+    logging.basicConfig(
+        level=getattr(logging, args.log_level),
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=handlers,
+    )
     try:
         run(args)
     except KeyboardInterrupt:

@@ -40,7 +40,9 @@ class Navigation:
                 self.select_index = session.choice
         elif self.screen == "select":
             if event in ("prev", "next"):
-                self.select_index = (self.select_index + delta) % (len(session.workouts) + 1)
+                self.select_index = (self.select_index + delta) % (
+                    len(session.workouts) + 1
+                )
                 if self.select_index < len(session.workouts):
                     session.choice = self.select_index
             elif event == "ok":
@@ -54,7 +56,9 @@ class Navigation:
             elif event in ("prev", "next"):
                 _, field, step = SETTING_ITEMS[self.settings_index]
                 value = getattr(settings, field)
-                value = not value if field == "sound" else round(value + delta * step, 2)
+                value = (
+                    not value if field == "sound" else round(value + delta * step, 2)
+                )
                 try:
                     candidate = replace(settings, **{field: value})
                     save(candidate)

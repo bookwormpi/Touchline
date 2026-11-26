@@ -15,15 +15,26 @@ class DetectionConfig:
     frame_timeout: float = 1.0
 
     def __post_init__(self):
-        if any(type(value) is not int for value in
-               (self.enter_mm, self.exit_mm, self.min_zones, self.max_distance_mm)):
+        if any(
+            type(value) is not int
+            for value in (
+                self.enter_mm,
+                self.exit_mm,
+                self.min_zones,
+                self.max_distance_mm,
+            )
+        ):
             raise ValueError("Distances and zone counts must be integers")
         if not 0 < self.enter_mm < self.exit_mm < self.max_distance_mm:
-            raise ValueError("Detection distances must satisfy 0 < enter < exit < max distance")
+            raise ValueError(
+                "Detection distances must satisfy 0 < enter < exit < max distance"
+            )
         if not 1 <= self.min_zones <= 64:
             raise ValueError("Require 1 <= min_zones <= 64")
-        if not all(type(value) in (int, float) and math.isfinite(value) and value > 0 for value in
-                   (self.enter_seconds, self.exit_seconds, self.frame_timeout)):
+        if not all(
+            type(value) in (int, float) and math.isfinite(value) and value > 0
+            for value in (self.enter_seconds, self.exit_seconds, self.frame_timeout)
+        ):
             raise ValueError("Debounce and timeout values must be positive")
 
 
@@ -39,8 +50,12 @@ def orient_grid(grid, rotation):
 
 
 def active_readings(grid, dead_zones):
-    return [mm for y, row in enumerate(grid) for x, (mm, valid) in enumerate(row)
-            if (y, x) not in dead_zones and valid and mm > 0]
+    return [
+        mm
+        for y, row in enumerate(grid)
+        for x, (mm, valid) in enumerate(row)
+        if (y, x) not in dead_zones and valid and mm > 0
+    ]
 
 
 def occupancy_distance(mm, valid, max_distance_mm):
@@ -48,9 +63,12 @@ def occupancy_distance(mm, valid, max_distance_mm):
 
 
 def occupancy_readings(grid, dead_zones, max_distance_mm):
-    return [occupancy_distance(mm, valid, max_distance_mm)
-            for y, row in enumerate(grid) for x, (mm, valid) in enumerate(row)
-            if (y, x) not in dead_zones]
+    return [
+        occupancy_distance(mm, valid, max_distance_mm)
+        for y, row in enumerate(grid)
+        for x, (mm, valid) in enumerate(row)
+        if (y, x) not in dead_zones
+    ]
 
 
 class OccupancyDetector:
@@ -59,9 +77,14 @@ class OccupancyDetector:
         if type(rotation) is not int or rotation not in (0, 90, 180, 270):
             raise ValueError("Rotation must be 0, 90, 180 or 270 degrees")
         for zone in dead_zones:
-            if (not isinstance(zone, tuple) or len(zone) != 2 or
-                    any(type(value) is not int or not 0 <= value < 8 for value in zone)):
-                raise ValueError(f"Invalid dead zone {zone!r}; use (row, column) from 0 to 7")
+            if (
+                not isinstance(zone, tuple)
+                or len(zone) != 2
+                or any(type(value) is not int or not 0 <= value < 8 for value in zone)
+            ):
+                raise ValueError(
+                    f"Invalid dead zone {zone!r}; use (row, column) from 0 to 7"
+                )
         self.dead_zones = frozenset(dead_zones)
         if 64 - len(self.dead_zones) < config.min_zones:
             raise ValueError("Dead zones leave fewer active zones than MIN_ZONES")
@@ -91,7 +114,9 @@ class OccupancyDetector:
     def update(self, grid, now):
         self.check_timeout(now)
         oriented = orient_grid(grid, self.rotation)
-        readings = occupancy_readings(oriented, self.dead_zones, self.config.max_distance_mm)
+        readings = occupancy_readings(
+            oriented, self.dead_zones, self.config.max_distance_mm
+        )
         self.last_frame = now
         self.fault = False
         near = sum(mm <= self.config.enter_mm for mm in readings)

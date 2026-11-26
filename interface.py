@@ -11,15 +11,15 @@ from .workout import Phase
 # Display colors (RGB)
 COLORS = {
     "background": (0, 0, 0),
-    "white":      (235, 242, 250),
-    "muted":      (115, 130, 148),
-    "divider":    (48, 59, 73),
-    "accent":     (255, 75, 75),
-    "freestyle":  (35, 230, 115),
+    "white": (235, 242, 250),
+    "muted": (115, 130, 148),
+    "divider": (48, 59, 73),
+    "accent": (255, 75, 75),
+    "freestyle": (35, 230, 115),
     "backstroke": (55, 135, 255),
     "breaststroke": (255, 75, 75),
-    "butterfly":  (255, 195, 35),
-    "neutral":    (160, 170, 185),
+    "butterfly": (255, 195, 35),
+    "neutral": (160, 170, 185),
 }
 
 STROKE_COLORS = {
@@ -135,8 +135,9 @@ def draw_workout_view(draw, session, detector, now, clock):
     else:
         label, timer = "WORKOUT DONE", "OK TO EXIT"
 
-    draw_bitmap_text(draw, (4, 3), label,
-                     COLORS["freestyle"] if label.startswith("GO ") else muted)
+    draw_bitmap_text(
+        draw, (4, 3), label, COLORS["freestyle"] if label.startswith("GO ") else muted
+    )
     draw_bitmap_text(draw, (64, 3), clock.strftime("%H:%M"), white)
     total = format_elapsed(now - session.started_at)
     if len(total) > 9:
@@ -154,8 +155,12 @@ def draw_workout_view(draw, session, detector, now, clock):
     current = session.current_set
     color = COLORS[STROKE_COLORS.get(current.label, "neutral")]
     draw_bitmap_text(draw, (4, 35), "CURRENT SET", muted)
-    draw_bitmap_text(draw, (4, 44), f"{current.distance} {current.label[:2]}", color, scale=2)
-    draw_bitmap_text(draw, (4, 57), f"DONE {session.completed}/{current.repetitions}", muted)
+    draw_bitmap_text(
+        draw, (4, 44), f"{current.distance} {current.label[:2]}", color, scale=2
+    )
+    draw_bitmap_text(
+        draw, (4, 57), f"DONE {session.completed}/{current.repetitions}", muted
+    )
 
     for index in range(4):
         y = index * 16
@@ -170,13 +175,25 @@ def draw_workout_view(draw, session, detector, now, clock):
             result = "OVERFLOW"
         label_x = 89 + max(1, (39 - (len(history_label) * 4 - 1)) // 2)
         time_x = 89 + max(1, (39 - (len(result) * 4 - 1)) // 2)
-        draw_bitmap_text(draw, (label_x, y + 2), history_label,
-                         COLORS[STROKE_COLORS.get(stroke, "neutral")])
+        draw_bitmap_text(
+            draw,
+            (label_x, y + 2),
+            history_label,
+            COLORS[STROKE_COLORS.get(stroke, "neutral")],
+        )
         draw_bitmap_text(draw, (time_x, y + 9), result, white)
 
 
-def render_frame(session, detector, now, menu_index=None, clock=None, *,
-                 navigation=None, settings=None):
+def render_frame(
+    session,
+    detector,
+    now,
+    menu_index=None,
+    clock=None,
+    *,
+    navigation=None,
+    settings=None,
+):
     """Render live workout state and sensor health to the 128x64 panel."""
     image = Image.new("RGB", (128, 64), COLORS["background"])
     draw = ImageDraw.Draw(image)
@@ -191,10 +208,18 @@ def render_frame(session, detector, now, menu_index=None, clock=None, *,
         text(4, 19, "SWIM TRAINER", muted)
         draw.line((4, 28, 123, 28), fill=COLORS["divider"])
         for i, item in enumerate(HOME_ITEMS):
-            text(8, 33 + i * 10, ("- " if i == navigation.home_index else "  ") + item,
-                 accent if i == navigation.home_index else white)
-        text(4, 57, "SENSOR ERROR" if detector.fault else "NEXT MOVE HOLD BACK OK SELECT",
-             red if detector.fault else muted)
+            text(
+                8,
+                33 + i * 10,
+                ("- " if i == navigation.home_index else "  ") + item,
+                accent if i == navigation.home_index else white,
+            )
+        text(
+            4,
+            57,
+            "SENSOR ERROR" if detector.fault else "NEXT MOVE HOLD BACK OK SELECT",
+            red if detector.fault else muted,
+        )
         return image
     if navigation is not None and navigation.screen == "settings":
         text(4, 3, "SETTINGS", accent)
@@ -207,13 +232,25 @@ def render_frame(session, detector, now, menu_index=None, clock=None, *,
             if field == "sound":
                 value = "ON" if value else "OFF"
             selected = index == navigation.settings_index
-            text(4, 18 + row * 11, ("- " if selected else "  ") + label,
-                 accent if selected else white)
+            text(
+                4,
+                18 + row * 11,
+                ("- " if selected else "  ") + label,
+                accent if selected else white,
+            )
             text(96, 18 + row * 11, str(value), white)
-        text(4, 57, "INVALID OR SAVE ERROR" if navigation.error else
-             ("NEXT UP HOLD DOWN OK DONE" if navigation.editing else
-              "NEXT MOVE HOLD BACK OK SELECT"),
-             red if navigation.error else muted)
+        text(
+            4,
+            57,
+            "INVALID OR SAVE ERROR"
+            if navigation.error
+            else (
+                "NEXT UP HOLD DOWN OK DONE"
+                if navigation.editing
+                else "NEXT MOVE HOLD BACK OK SELECT"
+            ),
+            red if navigation.error else muted,
+        )
         return image
     if session.phase == Phase.STANDBY:
         text(32, 25, "STANDBY", muted, 2)
@@ -229,19 +266,34 @@ def render_frame(session, detector, now, menu_index=None, clock=None, *,
             return image
         text(4, 3, "WORKOUT MENU", muted)
         for i, item in enumerate(MENU_ITEMS):
-            text(8, 15 + i * 10, ("- " if i == menu_index else "  ") + item,
-                 accent if i == menu_index else white)
-        text(4, 57, "SENSOR ERROR" if detector.fault else "NEXT MOVE HOLD BACK OK SELECT",
-             red if detector.fault else muted)
+            text(
+                8,
+                15 + i * 10,
+                ("- " if i == menu_index else "  ") + item,
+                accent if i == menu_index else white,
+            )
+        text(
+            4,
+            57,
+            "SENSOR ERROR" if detector.fault else "NEXT MOVE HOLD BACK OK SELECT",
+            red if detector.fault else muted,
+        )
         return image
     if session.phase == Phase.SELECT:
         text(4, 3, "TOUCHLINE", accent)
         text(4, 17, "SELECT WORKOUT", muted)
-        is_back = navigation is not None and navigation.select_index == len(session.workouts)
+        is_back = navigation is not None and navigation.select_index == len(
+            session.workouts
+        )
         text(4, 29, "BACK" if is_back else session.workout.name, white, 2)
-        text(4, 49, "SENSOR ERROR" if detector.fault else
-             ("RETURN HOME" if is_back else f"{len(session.workout.sets)} SETS"),
-             red if detector.fault else muted)
+        text(
+            4,
+            49,
+            "SENSOR ERROR"
+            if detector.fault
+            else ("RETURN HOME" if is_back else f"{len(session.workout.sets)} SETS"),
+            red if detector.fault else muted,
+        )
         text(4, 57, "NEXT MOVE HOLD BACK OK START", muted)
         return image
 
@@ -251,6 +303,7 @@ def render_frame(session, detector, now, menu_index=None, clock=None, *,
 
 def create_matrix():
     from rgbmatrix import RGBMatrix, RGBMatrixOptions
+
     options = RGBMatrixOptions()
     options.rows = 64
     options.cols = 128

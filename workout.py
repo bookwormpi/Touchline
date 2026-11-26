@@ -17,9 +17,13 @@ class SwimSet:
         if self.distance not in (25, 50):
             raise ValueError("Only 25 and 50 unit repetitions are supported")
         if self.repetitions <= 0 or (self.distance == 25 and self.repetitions % 2):
-            raise ValueError("Repetitions must be positive, and 25-unit sets must be even")
+            raise ValueError(
+                "Repetitions must be positive, and 25-unit sets must be even"
+            )
         if self.sendoff <= 0 or self.extra_rest <= 0 or self.late_rest < 0:
-            raise ValueError("Send-off and extra rest must be positive; late rest cannot be negative")
+            raise ValueError(
+                "Send-off and extra rest must be positive; late rest cannot be negative"
+            )
 
     @property
     def reps_per_arrival(self):
@@ -38,8 +42,10 @@ class Workout:
 
 WORKOUTS = (
     Workout("ENDURANCE", (SwimSet("FR", 25, 20, 50), SwimSet("FR", 50, 8, 90))),
-    Workout("MIXED", (SwimSet("FR", 50, 4, 90), SwimSet("BK", 25, 8, 60),
-                      SwimSet("FR", 50, 4, 90))),
+    Workout(
+        "MIXED",
+        (SwimSet("FR", 50, 4, 90), SwimSet("BK", 25, 8, 60), SwimSet("FR", 50, 4, 90)),
+    ),
     Workout("QUICK", (SwimSet("FR", 25, 4, 50), SwimSet("FR", 50, 2, 90))),
 )
 
@@ -120,8 +126,11 @@ class WorkoutSession:
         if self.phase not in (Phase.READY, Phase.REST, Phase.SWIM):
             return False
         self.completed = self.current_set.repetitions
-        self.phase = (Phase.BREAK if self.set_index + 1 < len(self.workout.sets)
-                      else Phase.COMPLETE)
+        self.phase = (
+            Phase.BREAK
+            if self.set_index + 1 < len(self.workout.sets)
+            else Phase.COMPLETE
+        )
         self.due_at = None
         self.cue_due = False
         return True
@@ -153,14 +162,21 @@ class WorkoutSession:
                 estimate = elapsed - current.sendoff
                 split = estimate if 0 <= estimate <= current.sendoff else None
                 for _ in range(2):
-                    self.history.insert(0, (current.distance, current.label, split, True))
+                    self.history.insert(
+                        0, (current.distance, current.label, split, True)
+                    )
             else:
-                self.history.insert(0, (current.distance, current.label, elapsed, False))
+                self.history.insert(
+                    0, (current.distance, current.label, elapsed, False)
+                )
             del self.history[4:]
             self.completed += count
             if self.completed >= current.repetitions:
-                self.phase = (Phase.BREAK if self.set_index + 1 < len(self.workout.sets)
-                              else Phase.COMPLETE)
+                self.phase = (
+                    Phase.BREAK
+                    if self.set_index + 1 < len(self.workout.sets)
+                    else Phase.COMPLETE
+                )
                 self.due_at = None
                 self.cue_due = False
             else:
@@ -175,17 +191,26 @@ class WorkoutSession:
         """Return True once when a pending send-off is due."""
         if self.phase == Phase.SWIM:
             current = self.current_set
-            far_due = (current.distance == 25 and not self.far_cue_played
-                       and now >= self.departed_at + current.sendoff)
-            wall_due = (self.completed + current.reps_per_arrival < current.repetitions
-                        and not self.wall_cue_played
-                        and now >= self.departed_at + current.sendoff * current.reps_per_arrival)
+            far_due = (
+                current.distance == 25
+                and not self.far_cue_played
+                and now >= self.departed_at + current.sendoff
+            )
+            wall_due = (
+                self.completed + current.reps_per_arrival < current.repetitions
+                and not self.wall_cue_played
+                and now >= self.departed_at + current.sendoff * current.reps_per_arrival
+            )
             if far_due:
                 self.far_cue_played = True
             if wall_due:
                 self.wall_cue_played = True
             return far_due or wall_due
-        if self.phase in (Phase.READY, Phase.REST) and self.cue_due and now >= self.due_at:
+        if (
+            self.phase in (Phase.READY, Phase.REST)
+            and self.cue_due
+            and now >= self.due_at
+        ):
             self.cue_due = False
             return True
         return False
