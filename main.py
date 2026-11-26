@@ -10,7 +10,7 @@ from pathlib import Path
 
 from Touchline import config
 
-from .config import Settings
+from .config import Settings, save_settings
 from .detection import active_readings, orient_grid
 from .interface import MENU_ITEMS, create_matrix, render_frame
 from .navigation import Navigation
@@ -392,7 +392,6 @@ def run(args):
                                 value <= detector.config.enter_mm for value in readings
                             ),
                         )
-                        previous_occupancy = detector.occupied
                         event = detector.update(grid, now)
                         if event:
                             session.sensor_event(event, now)

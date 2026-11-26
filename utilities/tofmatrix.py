@@ -8,6 +8,8 @@ import time
 
 from Touchline import config
 
+from ..config import occupancy_distance
+from ..detection import orient_grid
 from ..main import (
     check_sensor_ready,
     close_sensor,
