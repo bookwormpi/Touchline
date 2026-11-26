@@ -64,13 +64,10 @@ def create_detector():
 @dataclass(frozen=True)
 class Settings:
     brightness: int = 100
-    sound: bool = True
 
     def __post_init__(self):
         if type(self.brightness) is not int or not 1 <= self.brightness <= 100:
             raise ValueError("Brightness must be an integer from 1 to 100")
-        if type(self.sound) is not bool:
-            raise ValueError("Sound must be true or false")
 
 
 def load_settings(path, defaults):
