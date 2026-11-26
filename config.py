@@ -6,7 +6,6 @@ import tempfile
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-
 # BCM GPIO numbers for the two normally-open buttons.
 NEXT_PIN = 25
 OK_PIN = 18

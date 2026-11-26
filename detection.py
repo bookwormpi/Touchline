@@ -1,7 +1,7 @@
 """Debounced occupancy detection for an 8x8 VL53L8CX grid."""
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)

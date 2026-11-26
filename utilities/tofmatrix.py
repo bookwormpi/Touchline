@@ -6,8 +6,15 @@ import logging
 import struct
 import time
 
-from ..main import check_sensor_ready, close_sensor, log_bad_frame, make_sensor, read_grid
 from Touchline import config
+
+from ..main import (
+    check_sensor_ready,
+    close_sensor,
+    log_bad_frame,
+    make_sensor,
+    read_grid,
+)
 
 LOG = logging.getLogger("touchline")
 
@@ -41,13 +48,13 @@ def main():
 
     logging.basicConfig(level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
-    detector = sensor_config.create_detector()
+    detector = config.create_detector()
     sensor = i2c = None
     try:
         while True:
             try:
                 if sensor is None:
-                    sensor, i2c = make_sensor(sensor_config.RANGING_HZ)
+                    sensor, i2c = make_sensor(config.RANGING_HZ)
                     last_frame = time.monotonic()
                     LOG.info("Sensor initialized; waiting for frames")
                 if check_sensor_ready(sensor):

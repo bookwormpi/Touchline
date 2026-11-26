@@ -2,17 +2,18 @@
 """Touchline application: display, buttons, VL53L8CX and workout controller."""
 
 import argparse
-from collections import Counter
 import logging
-from pathlib import Path
 import struct
 import time
+from collections import Counter
+from pathlib import Path
 
+from Touchline import config
+
+from .config import Settings
 from .detection import active_readings, orient_grid
 from .interface import MENU_ITEMS, create_matrix, render_frame
 from .navigation import Navigation
-from .config import Settings, load_settings
-from Touchline import config
 from .workout import Phase, WorkoutSession
 
 LOG = logging.getLogger("touchline")
