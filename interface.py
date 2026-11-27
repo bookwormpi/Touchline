@@ -153,7 +153,7 @@ def draw_workout_view(draw, session, detector, now, clock):
     # elif session.phase in (Phase.READY, Phase.REST) and detector.occupied is not True:
     #     draw_bitmap_text(draw, (50, 25), "NO SWIM", COLORS["butterfly"])
     if session.phase in (Phase.READY, Phase.REST) and detector.occupied is not True:
-         draw_bitmap_text(draw, (50, 25), "NO SWIM", COLORS["butterfly"])
+        draw_bitmap_text(draw, (50, 25), "NO SWIM", COLORS["butterfly"])
 
     scale = 2 if len(timer) * 8 - 2 <= 80 else 1
     if len(timer) * 4 - 1 > 83:

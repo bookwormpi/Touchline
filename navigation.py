@@ -22,38 +22,55 @@ class Navigation:
     def button(self, event, session, settings, save):
         self.error = None
         if event == "hold":
+            # Holding the OK button anywhere puts us into standby mode.
             session.standby()
             self.screen = "standby"
             self.editing = False
             return settings
+
         if self.screen == "standby":
+            # Pressing OK in standby mode brings us back to the home page.
             if event == "ok":
                 session.confirm(0)
                 self.screen = "home"
             return settings
+
+        # Change the selection based on moving forwards or backwards
         delta = -1 if event == "prev" else 1
+
+        # Split depending on what screen we're on.
         if self.screen == "home":
+            # Home page options.
             if event in ("prev", "next"):
                 self.home_index = (self.home_index + delta) % len(HOME_ITEMS)
             elif event == "ok":
                 self.screen = "select" if self.home_index == 0 else "settings"
                 self.select_index = session.choice
+
         elif self.screen == "select":
+            # Workout selection options.
             if event in ("prev", "next"):
                 self.select_index = (self.select_index + delta) % (
                     len(session.workouts) + 1
                 )
                 if self.select_index < len(session.workouts):
                     session.choice = self.select_index
+
             elif event == "ok":
+                # Logic for selecting workout or home.
                 if self.select_index == len(session.workouts):
                     self.screen = "home"
                 else:
                     self.screen = "workout"
+
         elif self.screen == "settings":
+            # Logic to allow for editing settings.
             if event in ("prev", "next") and not self.editing:
+                # Switch to the next setting option.
                 self.settings_index = (self.settings_index + delta) % len(SETTING_ITEMS)
+
             elif event in ("prev", "next"):
+                # Edit mode, so allow the user to change the values up or down.
                 _, field, step = SETTING_ITEMS[self.settings_index]
                 value = getattr(settings, field)
                 value = (
@@ -66,7 +83,9 @@ class Navigation:
                     self.error = str(exc)
                 else:
                     return candidate
+
             elif event == "ok":
+                # OK button switches between edit and browse mode
                 if SETTING_ITEMS[self.settings_index][1] is None:
                     self.screen = "home"
                 else:
