@@ -122,6 +122,7 @@ def draw_workout_view(draw, session, detector, now, clock):
     draw.line((87, 0, 87, 63), fill=COLORS["divider"])
     draw.line((0, 32, 86, 32), fill=COLORS["divider"])
 
+    # Split what we're to render based on what phase we're in
     sendoff = session.next_sendoff(now)
     if sendoff is not None:
         due_at, location = sendoff
@@ -129,10 +130,13 @@ def draw_workout_view(draw, session, detector, now, clock):
         label = f"GO {location}" if remaining <= 0 else f"NEXT {location}"
         timer = format_elapsed(remaining)
     elif session.phase == Phase.SWIM:
+        # When we're in the middle of a set.
         label, timer = "LAST REP", "--:--"
     elif session.phase == Phase.BREAK:
+        # When we've completed a set, give a break until confirmed.
         label, timer = "SET COMPLETE", "OK NEXT SET"
     else:
+        # If we're done
         label, timer = "WORKOUT DONE", "OK TO EXIT"
 
     draw_bitmap_text(
@@ -143,10 +147,14 @@ def draw_workout_view(draw, session, detector, now, clock):
     if len(total) > 9:
         total = "OVERFLOW"
     draw_bitmap_text(draw, (4, 25), f"T {total}", muted)
-    if detector.fault:
-        draw_bitmap_text(draw, (50, 25), "SENSOR ERR", COLORS["breaststroke"])
-    elif session.phase in (Phase.READY, Phase.REST) and detector.occupied is not True:
-        draw_bitmap_text(draw, (50, 25), "NO SWIM", COLORS["butterfly"])
+    # Commented out because we don't need to show errors.
+    # if detector.fault:
+    #     draw_bitmap_text(draw, (50, 25), "SENSOR ERR", COLORS["breaststroke"])
+    # elif session.phase in (Phase.READY, Phase.REST) and detector.occupied is not True:
+    #     draw_bitmap_text(draw, (50, 25), "NO SWIM", COLORS["butterfly"])
+    if session.phase in (Phase.READY, Phase.REST) and detector.occupied is not True:
+         draw_bitmap_text(draw, (50, 25), "NO SWIM", COLORS["butterfly"])
+
     scale = 2 if len(timer) * 8 - 2 <= 80 else 1
     if len(timer) * 4 - 1 > 83:
         timer = "TIME OVERFLOW"
@@ -203,7 +211,9 @@ def render_frame(
     def text(x, y, value, color=white, scale=1):
         draw_bitmap_text(draw, (x, y), value, color, scale=scale)
 
+    # Split based on the screen to be drawn.
     if navigation is not None and navigation.screen == "home":
+        # Home screen
         text(4, 3, "TOUCHLINE", accent, 2)
         text(4, 19, "SWIM TRAINER", muted)
         draw.line((4, 28, 123, 28), fill=COLORS["divider"])
@@ -221,7 +231,9 @@ def render_frame(
             red if detector.fault else muted,
         )
         return image
+
     if navigation is not None and navigation.screen == "settings":
+        # Settings screen
         text(4, 3, "SETTINGS", accent)
         text(79, 3, "EDIT" if navigation.editing else "SELECT", muted)
         draw.line((4, 12, 123, 12), fill=COLORS["divider"])
@@ -252,11 +264,15 @@ def render_frame(
             red if navigation.error else muted,
         )
         return image
+
     if session.phase == Phase.STANDBY:
+        # Standby screen
         text(32, 25, "STANDBY", muted, 2)
         text(24, 50, "OK TO WAKE", muted)
         return image
+
     if menu_index is not None:
+        # Menu screen
         if menu_index >= len(MENU_ITEMS):
             action = MENU_ITEMS[menu_index - len(MENU_ITEMS)]
             text(4, 3, "CONFIRM ACTION", muted)
@@ -280,6 +296,7 @@ def render_frame(
         )
         return image
     if session.phase == Phase.SELECT:
+        # Workout selection screen
         text(4, 3, "TOUCHLINE", accent)
         text(4, 17, "SELECT WORKOUT", muted)
         is_back = navigation is not None and navigation.select_index == len(
@@ -297,6 +314,7 @@ def render_frame(
         text(4, 57, "NEXT MOVE HOLD BACK OK START", muted)
         return image
 
+    # If not any of the others, we're in the workout screen.
     draw_workout_view(draw, session, detector, now, clock or datetime.now())
     return image
 
