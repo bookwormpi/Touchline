@@ -20,6 +20,7 @@ LOG = logging.getLogger("touchline")
 
 
 def parse_args():
+    """Standard argument parsing"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--settings-file", default="/var/lib/touchline/settings.json")
     parser.add_argument("--log-level", choices=("INFO", "DEBUG"), default="INFO")
@@ -46,11 +47,13 @@ def parse_args():
 
 
 def make_sensor(hz):
+    """Function to create the sensor"""
     import board
     import busio
     import vl53lxcx
 
     def find_firmware(name, required_size):
+        """Return the path to the sensor firmware"""
         # Version 0.0.5 truncates paths containing dots before searching sys.path.
         path = Path(vl53lxcx.__file__).resolve().parent / Path(name).name
         try:
@@ -65,50 +68,75 @@ def make_sensor(hz):
             )
         return str(path)
 
+    # Open I2C for communication
     LOG.info("Sensor init: opening I2C; target=0x29 resolution=8x8 frequency=%s Hz", hz)
     i2c = busio.I2C(board.SCL, board.SDA)
+
+    # Attempt to create the sensor object
     try:
+        # Overwrite _find_file to be our local function
         original_find_file = vl53lxcx._find_file
         vl53lxcx._find_file = find_firmware
+
         try:
+            # Try creating the sensor object, so a failure doesn't halt the program
             sensor = vl53lxcx.VL53L8CX(i2c)
         finally:
+            # Ensure we always reset the find_file function
             vl53lxcx._find_file = original_find_file
+
+        # Check to see if the sensor was created and is responding
         LOG.info("Sensor init: probing device")
         if not sensor.is_alive():
             raise OSError("VL53L8CX not responding")
         LOG.info("Sensor init: loading firmware and configuring ranging")
+
+        # Initialize the sensor with the required config
         sensor.init()
         sensor.resolution = vl53lxcx.RESOLUTION_8X8
         sensor.ranging_freq = hz
+
+        # Begin ranging measurements
         if not sensor.start_ranging(
             {vl53lxcx.DATA_DISTANCE_MM, vl53lxcx.DATA_TARGET_STATUS}
         ):
             raise OSError("Sensor did not start ranging with the requested data")
         LOG.info("Sensor init: ranging started; awaiting frames")
+
+    # If our initialization fails, release I2C.
     except (OSError, RuntimeError, ValueError, IndexError, struct.error):
         try:
             i2c.deinit()
         except (OSError, RuntimeError) as exc:
             LOG.warning("Could not release I2C after initialization failure: %s", exc)
         raise
+
+    # Finally, regardless of whether it initialized properly, return our created sensor.
     return sensor, i2c
 
 
 def close_sensor(sensor, i2c):
+    """Stop measurements and release I2C."""
+    # Ensure the sensor isn't already released
     if sensor is not None:
         try:
+            # Stop measurements
             sensor.stop_ranging()
         except (OSError, RuntimeError, ValueError) as exc:
             LOG.warning("Could not stop sensor: %s", exc)
+
+    # Ensure that I2C isn't already released
     if i2c is not None:
         try:
+            # Stop I2C
             i2c.deinit()
         except (OSError, RuntimeError) as exc:
             LOG.warning("Could not release I2C: %s", exc)
 
 
 def check_sensor_ready(sensor):
+    """Returns True if the sensor is ready to return data, False if it failed."""
+    # 3 tries to check data.
     for attempt in (1, 2):
         try:
             return sensor.check_data_ready()
@@ -116,7 +144,10 @@ def check_sensor_ready(sensor):
             LOG.warning(
                 "Sensor data-ready check failed: %s; retrying (%d/2)", exc, attempt
             )
+            # Give it a bit and try again.
             time.sleep(0.05)
+
+    # If those attempts fail, try one more time and return the result
     return sensor.check_data_ready()
 
 
@@ -129,17 +160,24 @@ class SensorGrid(list):
 
 
 def _frame_values(values):
+    """Return a list of up to 256 of the first items in values."""
+    # Avoid TypeError if values=None
     if values is None:
         return None
+
     return list(values[:256])
 
 
 def read_grid(sensor):
+    """Pull data from the sensor into the grid"""
     from vl53lxcx import STATUS_VALID
 
+    # Pull the ranging data and split into distances and statuses
     data = sensor.get_ranging_data()
     distances = getattr(data, "distance_mm", None)
     statuses = getattr(data, "target_status", None)
+
+    # Check to ensure we have both distances and statuses
     if distances is None or statuses is None:
         LOG.warning(
             "Bad sensor frame: missing data distances=%s target_status=%s",
@@ -147,6 +185,8 @@ def read_grid(sensor):
             _frame_values(statuses),
         )
         raise ValueError("Sensor frame missing distance or target status data")
+
+    # Check to ensure we have all the grid values we need for both
     if len(distances) != 64 or len(statuses) != 64:
         LOG.warning(
             "Bad sensor frame: incorrect lengths distances=%d target_status=%d "
@@ -157,27 +197,42 @@ def read_grid(sensor):
             _frame_values(statuses),
         )
         raise ValueError("Sensor frame must contain 64 distances and target statuses")
+
+    # Log the counts of each status, and the total amount of distances
     LOG.debug(
         "Sensor frame status_counts=%s positive_distances=%d",
         dict(sorted(Counter(statuses).items())),
         sum(value > 0 for value in distances),
     )
+
+    # Split the 1D list of individual distances into a 2D array of rows of distances
     rows = [
         [(distances[y * 8 + x], statuses[y * 8 + x] == STATUS_VALID) for x in range(8)]
         for y in range(8)
     ]
+    # Return a SensorGrid object of the rows and the statuses in the correct form
     return SensorGrid(rows, [list(statuses[y * 8 : y * 8 + 8]) for y in range(8)])
 
 
 def log_bad_frame(grid, detector, context):
     """Log frames with no valid active-zone measurements."""
+
+    # Orient and count the valid readings
     oriented = orient_grid(grid, detector.rotation)
     count = len(active_readings(oriented, detector.dead_zones))
+
+    # If we have any amount, just return early because it's not needed.
     if count:
         return
+
+    # Pull statuses
     statuses = getattr(grid, "statuses", None)
+
+    # Check to make sure we have statuses, then orient them properly.
     if statuses is not None:
         statuses = orient_grid(statuses, detector.rotation)
+
+    # Log the erroneous frame with some extra data
     LOG.warning(
         "Sensor frame with no valid active zones (%s): active_valid=%d rotation=%d "
         "assumed_distance_mm=%d dead_zones=%s distance_mm=%s valid=%s target_status=%s",
@@ -199,6 +254,8 @@ class ButtonInput:
         self.buttons = buttons
         self.debounce = debounce
         self.hold = {"next": next_hold, "ok": ok_hold}
+
+        # Create dictionaries of button names and the times they were pressed or changed at.
         self.raw = {name: False for name in buttons}
         self.stable = dict(self.raw)
         self.changed_at = {name: 0.0 for name in buttons}
@@ -206,8 +263,11 @@ class ButtonInput:
         self.held = {name: False for name in buttons}
 
     def poll(self, now):
+        """Poll the button and assign events"""
         events = []
+        # Iterate through each button
         for name, button in self.buttons.items():
+            # Check if it's pressed
             pressed = button.is_pressed
             if pressed != self.raw[name]:
                 self.raw[name] = pressed
