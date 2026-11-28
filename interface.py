@@ -129,16 +129,16 @@ def draw_workout_view(draw, session, detector, now, clock):
         remaining = due_at - now
         label = f"GO {location}" if remaining <= 0 else f"NEXT {location}"
         timer = format_elapsed(remaining)
-    
+
     # When we're in the middle of a set.
     elif session.phase == Phase.SWIM:
         label, timer = "LAST REP", "--:--"
-    
+
     # When we've completed a set, give a break until confirmed.
     elif session.phase == Phase.BREAK:
         label, timer = "SET COMPLETE", "OK NEXT SET"
-    
-    # If we're done    
+
+    # If we're done
     else:
         label, timer = "WORKOUT DONE", "OK TO EXIT"
 

@@ -21,14 +21,14 @@ class Navigation:
 
     def button(self, event, session, settings, save):
         self.error = None
-        
+
         # Holding the OK button anywhere puts us into standby mode.
         if event == "hold":
             session.standby()
             self.screen = "standby"
             self.editing = False
             return settings
-        
+
         # Pressing OK in standby mode brings us back to the home page.
         if self.screen == "standby":
             if event == "ok":
@@ -65,7 +65,7 @@ class Navigation:
                 # The home button is always last, so the index is the amount of workouts.
                 if self.select_index == len(session.workouts):
                     self.screen = "home"
-                
+
                 # Otherwise the user selected a workout, so switch to that screen.
                 else:
                     self.screen = "workout"
