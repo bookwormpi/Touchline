@@ -129,14 +129,17 @@ def draw_workout_view(draw, session, detector, now, clock):
         remaining = due_at - now
         label = f"GO {location}" if remaining <= 0 else f"NEXT {location}"
         timer = format_elapsed(remaining)
+    
+    # When we're in the middle of a set.
     elif session.phase == Phase.SWIM:
-        # When we're in the middle of a set.
         label, timer = "LAST REP", "--:--"
+    
+    # When we've completed a set, give a break until confirmed.
     elif session.phase == Phase.BREAK:
-        # When we've completed a set, give a break until confirmed.
         label, timer = "SET COMPLETE", "OK NEXT SET"
+    
+    # If we're done    
     else:
-        # If we're done
         label, timer = "WORKOUT DONE", "OK TO EXIT"
 
     draw_bitmap_text(
@@ -211,9 +214,9 @@ def render_frame(
     def text(x, y, value, color=white, scale=1):
         draw_bitmap_text(draw, (x, y), value, color, scale=scale)
 
-    # Split based on the screen to be drawn.
+    # Split for each of the various screens
+    # Home screen
     if navigation is not None and navigation.screen == "home":
-        # Home screen
         text(4, 3, "TOUCHLINE", accent, 2)
         text(4, 19, "SWIM TRAINER", muted)
         draw.line((4, 28, 123, 28), fill=COLORS["divider"])
@@ -232,8 +235,8 @@ def render_frame(
         )
         return image
 
+    # Settings screen
     if navigation is not None and navigation.screen == "settings":
-        # Settings screen
         text(4, 3, "SETTINGS", accent)
         text(79, 3, "EDIT" if navigation.editing else "SELECT", muted)
         draw.line((4, 12, 123, 12), fill=COLORS["divider"])
@@ -265,14 +268,14 @@ def render_frame(
         )
         return image
 
+    # Standby screen
     if session.phase == Phase.STANDBY:
-        # Standby screen
         text(32, 25, "STANDBY", muted, 2)
         text(24, 50, "OK TO WAKE", muted)
         return image
 
+    # Menu screen
     if menu_index is not None:
-        # Menu screen
         if menu_index >= len(MENU_ITEMS):
             action = MENU_ITEMS[menu_index - len(MENU_ITEMS)]
             text(4, 3, "CONFIRM ACTION", muted)
@@ -295,8 +298,9 @@ def render_frame(
             red if detector.fault else muted,
         )
         return image
+
+    # Workout selection screen
     if session.phase == Phase.SELECT:
-        # Workout selection screen
         text(4, 3, "TOUCHLINE", accent)
         text(4, 17, "SELECT WORKOUT", muted)
         is_back = navigation is not None and navigation.select_index == len(
@@ -314,7 +318,7 @@ def render_frame(
         text(4, 57, "NEXT MOVE HOLD BACK OK START", muted)
         return image
 
-    # If not any of the others, we're in the workout screen.
+    # If not any of the others, we're in main workout screen.
     draw_workout_view(draw, session, detector, now, clock or datetime.now())
     return image
 
