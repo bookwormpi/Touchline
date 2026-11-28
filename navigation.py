@@ -21,15 +21,16 @@ class Navigation:
 
     def button(self, event, session, settings, save):
         self.error = None
+        
+        # Holding the OK button anywhere puts us into standby mode.
         if event == "hold":
-            # Holding the OK button anywhere puts us into standby mode.
             session.standby()
             self.screen = "standby"
             self.editing = False
             return settings
-
+        
+        # Pressing OK in standby mode brings us back to the home page.
         if self.screen == "standby":
-            # Pressing OK in standby mode brings us back to the home page.
             if event == "ok":
                 session.confirm(0)
                 self.screen = "home"
@@ -39,27 +40,33 @@ class Navigation:
         delta = -1 if event == "prev" else 1
 
         # Split depending on what screen we're on.
+        # Home page options.
         if self.screen == "home":
-            # Home page options.
             if event in ("prev", "next"):
                 self.home_index = (self.home_index + delta) % len(HOME_ITEMS)
             elif event == "ok":
                 self.screen = "select" if self.home_index == 0 else "settings"
                 self.select_index = session.choice
 
+        # Workout selection options.
         elif self.screen == "select":
-            # Workout selection options.
+            # Handle cycling button presses.
             if event in ("prev", "next"):
+                # Update the selected index so the view updates
                 self.select_index = (self.select_index + delta) % (
                     len(session.workouts) + 1
                 )
+                # Update the selected workout so that screen knows what's happening
                 if self.select_index < len(session.workouts):
                     session.choice = self.select_index
 
+            # Handle an OK button press.
             elif event == "ok":
-                # Logic for selecting workout or home.
+                # The home button is always last, so the index is the amount of workouts.
                 if self.select_index == len(session.workouts):
                     self.screen = "home"
+                
+                # Otherwise the user selected a workout, so switch to that screen.
                 else:
                     self.screen = "workout"
 
