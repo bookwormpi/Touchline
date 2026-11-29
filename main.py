@@ -269,62 +269,96 @@ class ButtonInput:
         for name, button in self.buttons.items():
             # Check if it's pressed
             pressed = button.is_pressed
+
+            # Check to see if the raw reading for is pressed has changed
             if pressed != self.raw[name]:
+                # Set raw state to be pressed, and store the time
                 self.raw[name] = pressed
                 self.changed_at[name] = now
+
+            # If pressed is different than the debounced state, and it's been that way longer than debounce time
             if (
                 pressed != self.stable[name]
                 and now - self.changed_at[name] >= self.debounce
             ):
+                # Set the debounced state to whether it's pressed or not
                 self.stable[name] = pressed
+
+                # If it is, log and set the time for the button to be now
                 if pressed:
                     LOG.info("Button pressed: %s", name.upper())
                     self.pressed_at[name] = now
+
+                # Otherwise, check to see if it's being held
                 else:
+                    # Make sure it's not already being held
                     if not self.held[name]:
+                        # Check to see if the held time has been met
                         if (
                             self.changed_at[name] - self.pressed_at[name]
                             >= self.hold[name]
                         ):
+                            # Log and add the event to the tracker
                             LOG.info("Button held: %s", name.upper())
                             events.append("prev" if name == "next" else "hold")
+
+                        # Otherwise, it's just a press and we add that to events to be processed.
                         else:
                             events.append(name)
+
+                    # Flag this as a held event, and reset the held so we don't continue sending commands
                     self.pressed_at[name] = None
                     self.held[name] = False
+
+            # Final check to see if it's held
             if (
                 pressed
                 and self.stable[name]
                 and not self.held[name]
                 and now - self.pressed_at[name] >= self.hold[name]
             ):
+                # Add the proper event to the list based on the current screen
                 self.held[name] = True
                 LOG.info("Button held: %s", name.upper())
                 events.append("prev" if name == "next" else "hold")
+
+        # Finally, return found events.
         return events
 
 
 def handle_button(event, session, now, menu):
+    """Handle button events"""
+    # When OK button is held, put us into STANDBY mode.
     if event == "hold":
         if session.phase == Phase.STANDBY:
             session.confirm(now)
         else:
             session.standby()
         return None
+
+    # If the current phase is STANDBY, then OK brings us out.
     if session.phase == Phase.STANDBY:
         if event == "ok":
             session.confirm(now)
         return None
+
+    # Workout selection phase, so handle prev and next and ok events.
     if session.phase == Phase.SELECT:
         if event in ("prev", "next"):
             session.select_delta(-1 if event == "prev" else 1)
         elif event == "ok":
             session.confirm(now)
         return None
+
+    # If we're in the menu during a workout (shown by a menu index)
     if menu is not None:
+        # If our index is above the amount of menu items, we're in the confirmation window for completing a set early.
         if menu >= len(MENU_ITEMS):
+            # One button is a cancel
             if event in ("prev", "next"):
                 return menu - len(MENU_ITEMS)
+            
+            # The other confirms the early completion of a set and executes it.
             if event == "ok":
                 if menu - len(MENU_ITEMS) == 2:
                     if not session.complete_set():
@@ -334,20 +368,33 @@ def handle_button(event, session, now, menu):
                 else:
                     session.reset()
                 return None
+        
+        # Move to the previous or next menu item.
         if event in ("prev", "next"):
             return (menu + (-1 if event == "prev" else 1)) % len(MENU_ITEMS)
+        
+        # If we register a ok event
         if event == "ok":
+            # If the index is 1, then provide extra rest and close
             if menu == 1:
                 if not session.extra_rest(now):
                     LOG.info("Extra rest is only available before departure")
                     return menu
+            # If we're on any of the others, move to the submenu for completing a set and ending a workout
             elif menu in (2, 3):
                 return menu + len(MENU_ITEMS)
+
+            # The final option is the first choice, where we close.
             return None
+    
+    # If we're not in the workout menu, then we just do nothing for prev and next
     elif event in ("prev", "next"):
         return 0
+    # If event is 'ok', then send a confirm to the session
     elif event == "ok":
         session.confirm(now)
+    
+    # If nothing else is flagged, then just stay where we currently are.
     return menu
 
 
