@@ -79,7 +79,7 @@ def make_sensor(hz):
         vl53lxcx._find_file = find_firmware
 
         try:
-            # Try creating the sensor object, so a failure doesn't halt the program
+            # Construct the sensor; the caller handles initialization failures.
             sensor = vl53lxcx.VL53L8CX(i2c)
         finally:
             # Ensure we always reset the find_file function
@@ -111,7 +111,7 @@ def make_sensor(hz):
             LOG.warning("Could not release I2C after initialization failure: %s", exc)
         raise
 
-    # Finally, regardless of whether it initialized properly, return our created sensor.
+    # Return the initialized sensor and I2C bus; initialization failures raise above.
     return sensor, i2c
 
 
@@ -136,7 +136,7 @@ def close_sensor(sensor, i2c):
 
 def check_sensor_ready(sensor):
     """Returns True if the sensor is ready to return data, False if it failed."""
-    # 3 tries to check data.
+    # Try twice with a short delay between attempts, then make one final attempt.
     for attempt in (1, 2):
         try:
             return sensor.check_data_ready()
@@ -160,8 +160,7 @@ class SensorGrid(list):
 
 
 def _frame_values(values):
-    """Return a list of up to 256 of the first items in values."""
-    # Avoid TypeError if values=None
+    """Return at most 256 frame values, or None for missing frame data."""
     if values is None:
         return None
 
@@ -198,7 +197,7 @@ def read_grid(sensor):
         )
         raise ValueError("Sensor frame must contain 64 distances and target statuses")
 
-    # Log the counts of each status, and the total amount of distances
+    # Log status counts and the number of positive distances.
     LOG.debug(
         "Sensor frame status_counts=%s positive_distances=%d",
         dict(sorted(Counter(statuses).items())),
@@ -221,7 +220,7 @@ def log_bad_frame(grid, detector, context):
     oriented = orient_grid(grid, detector.rotation)
     count = len(active_readings(oriented, detector.dead_zones))
 
-    # If we have any amount, just return early because it's not needed.
+    # There is nothing to log when at least one active-zone reading is valid.
     if count:
         return
 
@@ -270,9 +269,8 @@ class ButtonInput:
             # Check if it's pressed
             pressed = button.is_pressed
 
-            # Check to see if the raw reading for is pressed has changed
+            # Update the raw state and timestamp when the physical reading changes.
             if pressed != self.raw[name]:
-                # Set raw state to be pressed, and store the time
                 self.raw[name] = pressed
                 self.changed_at[name] = now
 
@@ -289,7 +287,7 @@ class ButtonInput:
                     LOG.info("Button pressed: %s", name.upper())
                     self.pressed_at[name] = now
 
-                # Otherwise, check to see if it's being held
+                # Otherwise, decide whether the release ends a hold or a tap.
                 else:
                     # Make sure it's not already being held
                     if not self.held[name]:
@@ -317,7 +315,7 @@ class ButtonInput:
                 and not self.held[name]
                 and now - self.pressed_at[name] >= self.hold[name]
             ):
-                # Add the proper event to the list based on the current screen
+                # Map the held button to its navigation event.
                 self.held[name] = True
                 LOG.info("Button held: %s", name.upper())
                 events.append("prev" if name == "next" else "hold")
@@ -354,11 +352,11 @@ def handle_button(event, session, now, menu):
     if menu is not None:
         # If our index is above the amount of menu items, we're in the confirmation window for completing a set early.
         if menu >= len(MENU_ITEMS):
-            # One button is a cancel
+            # Prev/Next cancel and return to the main menu.
             if event in ("prev", "next"):
                 return menu - len(MENU_ITEMS)
-            
-            # The other confirms the early completion of a set and executes it.
+
+            # OK executes the selected confirmation action.
             if event == "ok":
                 if menu - len(MENU_ITEMS) == 2:
                     if not session.complete_set():
@@ -368,11 +366,11 @@ def handle_button(event, session, now, menu):
                 else:
                     session.reset()
                 return None
-        
+
         # Move to the previous or next menu item.
         if event in ("prev", "next"):
             return (menu + (-1 if event == "prev" else 1)) % len(MENU_ITEMS)
-        
+
         # If we register a ok event
         if event == "ok":
             # If the index is 1, then provide extra rest and close
@@ -384,23 +382,25 @@ def handle_button(event, session, now, menu):
             elif menu in (2, 3):
                 return menu + len(MENU_ITEMS)
 
-            # The final option is the first choice, where we close.
+            # Resume closes the workout menu and returns to the workout view.
             return None
-    
-    # If we're not in the workout menu, then we just do nothing for prev and next
+
+    # Outside the menu, prev/next open the workout menu at its first item.
     elif event in ("prev", "next"):
         return 0
     # If event is 'ok', then send a confirm to the session
     elif event == "ok":
         session.confirm(now)
-    
+
     # If nothing else is flagged, then just stay where we currently are.
     return menu
 
 
 def run(args):
+    """Main entry function"""
     from gpiozero import Button
 
+    # Configure all the required variables
     session = WorkoutSession()
     settings = config.load_settings(args.settings_file, Settings())
     detector = config.create_detector()
@@ -426,14 +426,18 @@ def run(args):
     last_frame_at = None
     previous_report = time.monotonic()
     stage = "idle"
+
+    # Initialize peripherals and run the main loop, with cleanup in all exit paths.
     try:
         for name in ("next", "ok"):
             buttons[name] = Button(getattr(args, f"{name}_pin"), pull_up=True)
         inputs = ButtonInput(buttons)
         canvas = matrix.CreateFrameCanvas()
         while True:
+            # Start processing button inputs
             now = time.monotonic()
             for event in inputs.poll(now):
+                # More settings screens
                 if navigation.screen != "workout" or event == "hold":
                     previous_screen = navigation.screen
                     previous_settings = settings
@@ -445,17 +449,26 @@ def run(args):
                     )
                     if navigation.error:
                         LOG.error("Settings not changed: %s", navigation.error)
+
+                    # Load the current brightness from the settings file
                     if settings != previous_settings:
                         matrix.brightness = settings.brightness
+
+                    # Process a selected workout
                     if previous_screen == "select" and navigation.screen == "workout":
                         session.confirm(now)
+
+                    # Holding OK closes the workout menu before entering standby.
                     if event == "hold":
                         menu = None
+
+                # Handle every other button on the other screens
                 else:
                     menu = handle_button(event, session, now, menu)
                     if session.phase == Phase.SELECT:
                         navigation.screen = "home"
 
+            # Try to re-initialize sensor after short delay
             if sensor is None and now >= retry_at:
                 try:
                     stage = "initialization"
@@ -472,12 +485,16 @@ def run(args):
                     retry_at = time.monotonic() + 2
                 now = time.monotonic()
 
+            # If we have a sensor
             if sensor is not None:
                 try:
+                    # First stage is a data check
                     stage = "data-ready check"
                     ready = check_sensor_ready(sensor)
                     now = time.monotonic()
+
                     if ready:
+                        # Next is an actual frame read
                         stage = "frame read"
                         ready_frames += 1
                         grid = read_grid(sensor)
@@ -485,12 +502,16 @@ def run(args):
                         readings = active_readings(
                             orient_grid(grid, detector.rotation), detector.dead_zones
                         )
+
+                        # Count successfully read frames; a frame without active readings is logged separately.
                         valid_count = len(readings)
                         usable_frames += 1
                         if not valid_count:
                             log_bad_frame(
                                 grid, detector, f"workout frame {ready_frames}"
                             )
+
+                        # Log some information for debugging purposes
                         LOG.debug(
                             "Sensor frame active_valid=%d/%d near=%d",
                             valid_count,
@@ -499,11 +520,17 @@ def run(args):
                                 value <= detector.config.enter_mm for value in readings
                             ),
                         )
+
+                        # Check for events from the detector, passing in the current grid
                         event = detector.update(grid, now)
+
+                        # If there is one, process it accordingly.
                         if event:
                             session.sensor_event(event, now)
                             if session.phase in (Phase.BREAK, Phase.COMPLETE):
                                 menu = None
+
+                    # If the sensor times out, log and flag it for retrying.
                     if (
                         detector.check_timeout(now)
                         and now - connected_at >= detector.config.frame_timeout
@@ -523,6 +550,8 @@ def run(args):
                         i2c = None
                         detector.invalidate()
                         retry_at = now + 2
+
+                # Deal with any errors we come across
                 except (OSError, RuntimeError, ValueError, IndexError, struct.error):
                     now = time.monotonic()
                     LOG.exception(
@@ -538,6 +567,8 @@ def run(args):
                     i2c = None
                     detector.invalidate()
                     retry_at = now + 2
+
+                # Log the sensor status every 30 seconds, rather than every loop.
                 if now - previous_report >= 30:
                     LOG.info(
                         "Sensor status: connected=%s ready_frames=%d usable_frames=%d "
@@ -549,6 +580,8 @@ def run(args):
                         detector.occupied,
                     )
                     previous_report = now
+
+            # Update the screen
             if now - last_draw >= 0.1:
                 canvas.SetImage(
                     render_frame(
@@ -562,8 +595,11 @@ def run(args):
                 )
                 canvas = matrix.SwapOnVSync(canvas)
                 last_draw = now
+
+            # Slight sleep to not run the loop as fast as possible
             time.sleep(0.02)
     finally:
+        # If everything breaks, shutdown all peripherals.
         close_sensor(sensor, i2c)
         for button in buttons.values():
             button.close()
