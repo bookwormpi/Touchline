@@ -6,7 +6,7 @@ from enum import Enum
 
 @dataclass(frozen=True)
 class SwimSet:
-    """Sets consist of a stroke, distance, repititions, interval, and optional extra rest and late rest."""
+    """Define a stroke, distance, repetitions, send-off interval, and rest settings."""
 
     stroke: str
     distance: int
@@ -87,7 +87,7 @@ class WorkoutSession:
         """Update the selected menu action based on delta from navigation."""
         # Ensure we're in the select workout screen.
         if self.phase == Phase.SELECT:
-            # Change the active choise by delta, looping if needed.
+            # Change the selected workout by delta, wrapping at the workout list boundaries.
             self.choice = (self.choice + delta) % len(self.workouts)
 
     def confirm(self, now):
@@ -112,7 +112,7 @@ class WorkoutSession:
 
     def reset(self):
         """Reset the device back to main screen."""
-        # Put all variables and flags back to original setting.
+        # Reset session state and return to workout selection.
         self.phase = Phase.SELECT
         self.set_index = 0
         self.completed = 0
@@ -128,7 +128,7 @@ class WorkoutSession:
 
     def extra_rest(self, now):
         """Give the user extra time before the next leave time if they're struggling."""
-        # Guard to make sure we're in an active set and swimming.
+        # Extra rest is available only while waiting at the wall or in REST.
         if self.phase not in (Phase.READY, Phase.REST):
             return False
 
@@ -148,7 +148,7 @@ class WorkoutSession:
         # Add the current set to the list of completed ones.
         self.completed = self.current_set.repetitions
 
-        # Swtich to the break phase, and prepare for the next set,
+        # Switch to the break phase and prepare for the next set,
         # or complete the workout if that was the last set.
         self.phase = (
             Phase.BREAK
@@ -160,7 +160,7 @@ class WorkoutSession:
         self.due_at = None
         self.cue_due = False
 
-        # Finish succesfully.
+        # Finish successfully.
         return True
 
     def next_sendoff(self, now):
@@ -187,7 +187,7 @@ class WorkoutSession:
         return None
 
     def sensor_event(self, event, now):
-        """Handle events from the sensor controller"""
+        """Handle arrival and departure events from the occupancy detector."""
         if event == "left" and self.phase in (Phase.READY, Phase.REST):
             self.departed_at = now
             self.phase = Phase.SWIM
@@ -195,7 +195,7 @@ class WorkoutSession:
             self.far_cue_played = self.wall_cue_played = False
 
         elif event == "arrived" and self.phase == Phase.SWIM:
-            # When we're detected ariving after leaving to swim a lap
+            # Record an arrival after leaving to swim a lap.
             elapsed = max(0, now - self.departed_at)
             current = self.current_set
 
@@ -263,7 +263,7 @@ class WorkoutSession:
             # Finally, return True when the send-off is due.
             return far_due or wall_due
 
-        # If we're in the other phase and we're due to leave, return True.
+        # In READY or REST, return True only once when the wall send-off becomes due.
         if (
             self.phase in (Phase.READY, Phase.REST)
             and self.cue_due

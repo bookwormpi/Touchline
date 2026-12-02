@@ -122,7 +122,7 @@ def draw_workout_view(draw, session, detector, now, clock):
     draw.line((87, 0, 87, 63), fill=COLORS["divider"])
     draw.line((0, 32, 86, 32), fill=COLORS["divider"])
 
-    # Split what we're to render based on what phase we're in
+    # Select the label and timer based on the current workout phase.
     sendoff = session.next_sendoff(now)
     if sendoff is not None:
         due_at, location = sendoff
@@ -130,7 +130,7 @@ def draw_workout_view(draw, session, detector, now, clock):
         label = f"GO {location}" if remaining <= 0 else f"NEXT {location}"
         timer = format_elapsed(remaining)
 
-    # When we're in the middle of a set.
+    # The final round trip has no further scheduled send-off.
     elif session.phase == Phase.SWIM:
         label, timer = "LAST REP", "--:--"
 
@@ -138,7 +138,7 @@ def draw_workout_view(draw, session, detector, now, clock):
     elif session.phase == Phase.BREAK:
         label, timer = "SET COMPLETE", "OK NEXT SET"
 
-    # If we're done
+    # The workout is complete and waiting for the user to exit.
     else:
         label, timer = "WORKOUT DONE", "OK TO EXIT"
 

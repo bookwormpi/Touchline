@@ -15,7 +15,7 @@ class DetectionConfig:
     frame_timeout: float = 1.0
 
     def __post_init__(self):
-        # Check to make sure everything is an int
+        # Distance and zone-count values must be integers.
         if any(
             type(value) is not int
             for value in (
@@ -27,17 +27,17 @@ class DetectionConfig:
         ):
             raise ValueError("Distances and zone counts must be integers")
 
-        # Check to make sure configured distances are correct
+        # Distances must remain in ascending order.
         if not 0 < self.enter_mm < self.exit_mm < self.max_distance_mm:
             raise ValueError(
                 "Detection distances must satisfy 0 < enter < exit < max distance"
             )
 
-        # Check to make sure the min_zones is less than the total amount of zones we have but greater than 1
+        # Require at least one active zone and allow up to all 64 zones.
         if not 1 <= self.min_zones <= 64:
             raise ValueError("Require 1 <= min_zones <= 64")
 
-        # Ensure debounce and timeout values are positive numbers
+        # Debounce and timeout values must be finite positive numbers.
         if not all(
             type(value) in (int, float) and math.isfinite(value) and value > 0
             for value in (self.enter_seconds, self.exit_seconds, self.frame_timeout)
@@ -46,8 +46,8 @@ class DetectionConfig:
 
 
 def orient_grid(grid, rotation):
-    """Return a rotated grid accroding to the rotation of the sensor."""
-    # The sensor can be installed in different directions, so this function ensures we don't deal with that.
+    """Return an 8x8 grid rotated clockwise by the configured sensor rotation."""
+    # Normalize the sensor's physical orientation before occupancy calculations.
     if len(grid) != 8 or any(len(row) != 8 for row in grid):
         raise ValueError("Expected an 8x8 sensor grid")
     if type(rotation) is not int or rotation not in (0, 90, 180, 270):
@@ -123,17 +123,17 @@ class OccupancyDetector:
         self.candidate = self.candidate_since = None
 
     def check_timeout(self, now):
-        """Check whether a valid frame has been recieved in a while."""
+        """Check whether the latest valid frame has exceeded the configured timeout."""
         if self.last_frame is None or now - self.last_frame > self.config.frame_timeout:
-            # A fault has happened, and we need to restart the sensor.
+            # Mark the detector faulted until a fresh frame is received.
             self.fault = True
             self.occupied = None
             self._reset_candidate()
         return self.fault
 
     def update(self, grid, now):
-        """Update the grid based on sensor data, udpating the time it was last done."""
-        # Make sure the sensor hasn't disconnected.
+        """Update occupancy from a sensor grid and return an arrival/departure event."""
+        # Apply the timeout policy before processing this frame.
         self.check_timeout(now)
 
         # Get the readings oriented correctly.
@@ -142,33 +142,32 @@ class OccupancyDetector:
             oriented, self.dead_zones, self.config.max_distance_mm
         )
 
-        # Set some flags
+        # Record the frame time and clear the sensor fault.
         self.last_frame = now
         self.fault = False
 
-        # Count the grid measurements with values showing we've entered
+        # Count grid zones within the entry distance.
         near = sum(mm <= self.config.enter_mm for mm in readings)
 
-        # Count the grid measurements with values showing we've exited
+        # Count grid zones below the exit distance.
         not_clear = sum(mm < self.config.exit_mm for mm in readings)
 
-        # Check to see if we want the occupancy state to update
-        # If the number of near is above the min_zones required, we've entered.
+        # Decide the occupancy state from the near and clear zone counts.
         if near >= self.config.min_zones:
             desired = True
-        # If the number of exited zones is less than min zones, we don't update.
+        # Fewer than the minimum clear zones indicates occupied.
         elif not_clear < self.config.min_zones:
             desired = False
-        # Otherwise, reset the candiate and don't update.
+        # In the overlap band, reset the candidate and leave state unchanged.
         else:
             self._reset_candidate()
             return None
 
-        # If our desired occupancy update has been recieved, reset.
+        # If occupancy already matches the desired state, clear the debounce candidate.
         if desired == self.occupied:
             self._reset_candidate()
             return None
-        # If our candidate doesn't match the occupancy update, set them equal to each other.
+        # Start debouncing when the desired state differs from the current candidate.
         if desired != self.candidate:
             self.candidate = desired
             self.candidate_since = now

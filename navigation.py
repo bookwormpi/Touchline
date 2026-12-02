@@ -36,7 +36,7 @@ class Navigation:
                 self.screen = "home"
             return settings
 
-        # Change the selection based on moving forwards or backwards
+        # Map forward/backward events to positive/negative navigation deltas.
         delta = -1 if event == "prev" else 1
 
         # Split depending on what screen we're on.

@@ -30,7 +30,7 @@ EXIT_SECONDS = 0.5
 FRAME_TIMEOUT = 3.0
 RANGING_HZ = 10
 
-# Setup logging
+# Configure logging
 LOG = logging.getLogger("touchline")
 LEGACY_SENSOR_KEYS = frozenset(
     (
@@ -46,7 +46,7 @@ LEGACY_SENSOR_KEYS = frozenset(
 
 
 def create_detector():
-    """Setup the occupancy detection from the sensor"""
+    """Create the occupancy detector from the installation-specific settings."""
     from .detection import DetectionConfig, OccupancyDetector
 
     if type(RANGING_HZ) is not int or not 1 <= RANGING_HZ <= 15:
@@ -73,7 +73,7 @@ class Settings:
 
 
 def load_settings(path, defaults):
-    """Loads settings from a past file."""
+    """Load settings from an existing JSON file."""
     path = Path(path)
     if not path.exists():
         return defaults
@@ -85,7 +85,7 @@ def load_settings(path, defaults):
         legacy = values.keys() & LEGACY_SENSOR_KEYS
         if legacy:
             LOG.warning(
-                "Ignoring saved sensor settings %s; sensor_config.py is authoritative",
+                "Ignoring saved sensor settings %s; config.py is authoritative",
                 ", ".join(sorted(legacy)),
             )
             values = {key: value for key, value in values.items() if key not in legacy}
@@ -95,7 +95,7 @@ def load_settings(path, defaults):
 
 
 def save_settings(path, settings):
-    """Saves the current settings to a file for future use"""
+    """Atomically save settings to a JSON file."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_name = None
